@@ -9,6 +9,8 @@ const MEALS = [
     { id: 'snack',     label: 'Перекус', icon: '🍎' },
 ]
 
+const THEME_COLORS = { dark: '#0c0c12', light: '#f4f1ea' }
+
 export default function App() {
     const [entries, setEntries] = useState(() => {
         try {
@@ -21,13 +23,19 @@ export default function App() {
         } catch {}
         return []
     })
+    const [theme, setTheme] = useState(() => {
+        try {
+            return localStorage.getItem('calorie-theme') === 'light' ? 'light' : 'dark'
+        } catch {
+            return 'dark'
+        }
+    })
     const [input, setInput]     = useState('')
     const [meal, setMeal]       = useState('breakfast')
     const [flash, setFlash]     = useState(false)
     const [shake, setShake]     = useState(false)
     const inputRef = useRef(null)
 
-    // Persist entries + date whenever entries change
     useEffect(() => {
         try {
             const today = new Date().toDateString()
@@ -36,16 +44,29 @@ export default function App() {
         } catch {}
     }, [entries])
 
+    useEffect(() => {
+        document.documentElement.setAttribute('data-theme', theme)
+        const meta = document.querySelector('meta[name="theme-color"]')
+        if (meta) meta.setAttribute('content', THEME_COLORS[theme])
+        try {
+            localStorage.setItem('calorie-theme', theme)
+        } catch {}
+    }, [theme])
+
     const eaten     = entries.reduce((s, e) => s + e.kcal, 0)
     const remaining = LIMIT - eaten
     const pct       = Math.min((eaten / LIMIT) * 100, 100)
     const over      = remaining < 0
 
     const ringColor =
-        over            ? '#ff3b55' :
-            remaining < 300 ? '#ff9500' :
-                remaining < 700 ? '#ffe066' :
-                    '#34d37a'
+        over            ? 'var(--danger)' :
+            remaining < 300 ? 'var(--warn)' :
+                remaining < 700 ? 'var(--caution)' :
+                    'var(--accent)'
+
+    const isDark = theme === 'dark'
+
+    const handleToggleTheme = () => setTheme(p => (p === 'dark' ? 'light' : 'dark'))
 
     const handleAdd = () => {
         const val = parseInt(input, 10)
@@ -95,15 +116,34 @@ export default function App() {
                         </p>
                         <p style={s.subLabel}>дневная норма · 2 000 ккал</p>
                     </div>
-                    {entries.length > 0 && (
-                        <button onClick={handleReset} style={s.resetBtn}>сброс</button>
-                    )}
+                    <div style={s.headerActions}>
+                        <button
+                            onClick={handleToggleTheme}
+                            onKeyDown={e => e.key === 'Enter' && handleToggleTheme()}
+                            style={s.iconBtn}
+                            aria-label={isDark ? 'Включить светлую тему' : 'Включить тёмную тему'}
+                            tabIndex={0}
+                        >
+                            {isDark ? '☾' : '☀'}
+                        </button>
+                        {entries.length > 0 && (
+                            <button
+                                onClick={handleReset}
+                                onKeyDown={e => e.key === 'Enter' && handleReset()}
+                                style={s.resetBtn}
+                                aria-label="Сбросить записи за день"
+                                tabIndex={0}
+                            >
+                                сброс
+                            </button>
+                        )}
+                    </div>
                 </div>
 
                 {/* Ring */}
                 <div style={{ ...s.ringWrap, animation: flash ? 'pop 0.35s ease' : 'none' }}>
-                    <svg width="120" height="120" viewBox="0 0 120 120">
-                        <circle cx="60" cy="60" r="52" fill="none" stroke="#1e1e26" strokeWidth="10" />
+                    <svg width="132" height="132" viewBox="0 0 120 120">
+                        <circle cx="60" cy="60" r="52" fill="none" stroke="var(--ring-track)" strokeWidth="10" />
                         <circle
                             cx="60" cy="60" r="52"
                             fill="none"
@@ -113,11 +153,14 @@ export default function App() {
                             strokeDasharray={circumference}
                             strokeDashoffset={dashOffset}
                             transform="rotate(-90 60 60)"
-                            style={{ transition: 'stroke-dashoffset 0.5s ease, stroke 0.4s ease' }}
+                            style={{
+                                transition: 'stroke-dashoffset 0.5s ease, stroke 0.4s ease',
+                                filter: 'drop-shadow(0 0 6px var(--accent-glow))',
+                            }}
                         />
                     </svg>
                     <div style={s.ringInner}>
-            <span style={{ ...s.ringNum, color: over ? '#ff3b55' : '#f0f0f0' }}>
+            <span style={{ ...s.ringNum, color: over ? 'var(--danger)' : 'var(--text)' }}>
               {Math.abs(remaining).toLocaleString('ru-RU')}
             </span>
                         <span style={s.ringUnit}>{over ? 'перебор' : 'осталось'}</span>
@@ -143,10 +186,14 @@ export default function App() {
                         <button
                             key={m.id}
                             onClick={() => setMeal(m.id)}
+                            onKeyDown={e => e.key === 'Enter' && setMeal(m.id)}
                             style={{ ...s.mealBtn, ...(meal === m.id ? s.mealBtnActive : {}) }}
+                            aria-label={`Приём пищи: ${m.label}`}
+                            aria-pressed={meal === m.id}
+                            tabIndex={0}
                         >
                             <span>{m.icon}</span>
-                            <span style={s.mealBtnLabel}>{m.label}</span>
+                            <span style={{ ...s.mealBtnLabel, ...(meal === m.id ? s.mealBtnLabelActive : {}) }}>{m.label}</span>
                         </button>
                     ))}
                 </div>
@@ -162,9 +209,18 @@ export default function App() {
                         onChange={e => setInput(e.target.value)}
                         onKeyDown={e => e.key === 'Enter' && handleAdd()}
                         style={s.input}
+                        aria-label="Количество калорий"
                     />
                     <span style={s.inputUnit}>ккал</span>
-                    <button onClick={handleAdd} style={s.addBtn}>добавить</button>
+                    <button
+                        onClick={handleAdd}
+                        onKeyDown={e => e.key === 'Enter' && handleAdd()}
+                        style={s.addBtn}
+                        aria-label="Добавить запись"
+                        tabIndex={0}
+                    >
+                        добавить
+                    </button>
                 </div>
 
                 {/* Log */}
@@ -181,7 +237,15 @@ export default function App() {
                                     <div key={e.id} className="entry-row" style={s.entryRow}>
                                         <span style={s.entryTime}>{e.time}</span>
                                         <span style={s.entryKcal}>{e.kcal.toLocaleString('ru-RU')}</span>
-                                        <button onClick={() => handleDelete(e.id)} style={s.deleteBtn}>×</button>
+                                        <button
+                                            onClick={() => handleDelete(e.id)}
+                                            onKeyDown={ev => ev.key === 'Enter' && handleDelete(e.id)}
+                                            style={s.deleteBtn}
+                                            aria-label="Удалить запись"
+                                            tabIndex={0}
+                                        >
+                                            ×
+                                        </button>
                                     </div>
                                 ))}
                             </div>
@@ -201,7 +265,6 @@ export default function App() {
 const s = {
     root: {
         minHeight: '100svh',
-        background: '#111118',
         display: 'flex',
         justifyContent: 'center',
         alignItems: 'flex-start',
@@ -221,33 +284,59 @@ const s = {
         justifyContent: 'space-between',
         alignItems: 'flex-start',
     },
+    headerActions: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+    },
     dayLabel: {
-        fontSize: 15,
-        color: '#e0e0e0',
+        fontSize: 16,
+        color: 'var(--text)',
         fontFamily: "'DM Serif Display', serif",
         textTransform: 'capitalize',
         lineHeight: 1.3,
     },
     subLabel: {
         fontSize: 11,
-        color: '#444',
-        marginTop: 3,
-        letterSpacing: '0.05em',
+        color: 'var(--text-muted)',
+        marginTop: 4,
+        letterSpacing: '0.06em',
+    },
+    iconBtn: {
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        color: 'var(--text-secondary)',
+        borderRadius: 10,
+        width: 34,
+        height: 34,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: 15,
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        boxShadow: 'var(--shadow-soft)',
+        transition: 'border-color 0.2s, color 0.2s, transform 0.1s',
     },
     resetBtn: {
-        background: 'none',
-        border: '1px solid #2a2a35',
-        color: '#555',
-        borderRadius: 8,
-        padding: '5px 10px',
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        color: 'var(--text-muted)',
+        borderRadius: 10,
+        padding: '7px 12px',
         fontSize: 11,
         letterSpacing: '0.05em',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        boxShadow: 'var(--shadow-soft)',
+        transition: 'border-color 0.2s, color 0.2s, transform 0.1s',
     },
     ringWrap: {
         position: 'relative',
-        width: 120,
-        height: 120,
+        width: 132,
+        height: 132,
         alignSelf: 'center',
+        margin: '4px 0',
     },
     ringInner: {
         position: 'absolute',
@@ -256,89 +345,107 @@ const s = {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 2,
+        gap: 3,
     },
     ringNum: {
-        fontSize: 26,
+        fontSize: 28,
         fontWeight: 500,
         lineHeight: 1,
+        letterSpacing: '-0.01em',
     },
     ringUnit: {
         fontSize: 10,
-        color: '#555',
-        letterSpacing: '0.08em',
+        color: 'var(--text-muted)',
+        letterSpacing: '0.1em',
+        textTransform: 'uppercase',
     },
     statsRow: {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 24,
-        background: '#17171f',
-        borderRadius: 16,
-        padding: '14px 0',
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        borderRadius: 18,
+        padding: '16px 0',
+        backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
+        boxShadow: 'var(--shadow-card)',
     },
     stat: {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 3,
+        gap: 4,
     },
     statNum: {
-        fontSize: 20,
-        color: '#e0e0e0',
+        fontSize: 21,
+        color: 'var(--text)',
         fontWeight: 500,
     },
     statLabel: {
         fontSize: 10,
-        color: '#444',
-        letterSpacing: '0.08em',
+        color: 'var(--text-muted)',
+        letterSpacing: '0.1em',
+        textTransform: 'uppercase',
     },
     statDivider: {
         width: 1,
-        height: 28,
-        background: '#2a2a35',
+        height: 30,
+        background: 'var(--border-strong)',
     },
     mealRow: {
         display: 'grid',
         gridTemplateColumns: 'repeat(4, 1fr)',
-        gap: 6,
+        gap: 8,
     },
     mealBtn: {
-        background: '#17171f',
-        border: '1px solid #22222c',
-        borderRadius: 12,
-        padding: '8px 4px',
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        borderRadius: 14,
+        padding: '10px 4px',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 4,
-        transition: 'border-color 0.15s, background 0.15s',
+        gap: 5,
+        transition: 'border-color 0.2s, background 0.2s, box-shadow 0.2s, transform 0.1s',
         fontSize: 18,
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        boxShadow: 'var(--shadow-soft)',
     },
     mealBtnActive: {
-        background: '#1e1e2e',
-        borderColor: '#34d37a',
+        background: 'var(--accent-soft)',
+        borderColor: 'var(--accent)',
+        boxShadow: 'var(--shadow-accent)',
     },
     mealBtnLabel: {
         fontSize: 10,
-        color: '#666',
+        color: 'var(--text-muted)',
         letterSpacing: '0.04em',
+        transition: 'color 0.2s',
+    },
+    mealBtnLabelActive: {
+        color: 'var(--accent)',
     },
     inputRow: {
         display: 'flex',
         alignItems: 'center',
         gap: 8,
-        background: '#17171f',
-        border: '1px solid #22222c',
-        borderRadius: 14,
-        padding: '10px 14px',
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        borderRadius: 16,
+        padding: '12px 16px',
+        backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
+        boxShadow: 'var(--shadow-card)',
     },
     input: {
         flex: 1,
         background: 'none',
         border: 'none',
         outline: 'none',
-        color: '#f0f0f0',
+        color: 'var(--text)',
         fontSize: 24,
         fontFamily: "'DM Mono', monospace",
         fontWeight: 500,
@@ -346,21 +453,22 @@ const s = {
     },
     inputUnit: {
         fontSize: 12,
-        color: '#444',
+        color: 'var(--text-muted)',
         flexShrink: 0,
-        letterSpacing: '0.05em',
+        letterSpacing: '0.06em',
     },
     addBtn: {
         flexShrink: 0,
-        background: '#34d37a',
+        background: 'var(--accent)',
         border: 'none',
-        borderRadius: 10,
-        color: '#111118',
+        borderRadius: 12,
+        color: 'var(--accent-contrast)',
         fontSize: 12,
         fontWeight: 500,
-        padding: '8px 14px',
+        padding: '10px 16px',
         letterSpacing: '0.04em',
-        transition: 'opacity 0.15s',
+        boxShadow: 'var(--shadow-accent)',
+        transition: 'background 0.2s, transform 0.1s',
     },
     log: {
         display: 'flex',
@@ -368,59 +476,64 @@ const s = {
         gap: 12,
     },
     mealGroup: {
-        background: '#17171f',
-        borderRadius: 14,
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        borderRadius: 16,
         overflow: 'hidden',
+        backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
+        boxShadow: 'var(--shadow-card)',
     },
     mealGroupHeader: {
         display: 'flex',
         alignItems: 'center',
         gap: 8,
-        padding: '10px 14px',
-        borderBottom: '1px solid #1e1e28',
+        padding: '12px 16px',
+        borderBottom: '1px solid var(--border)',
     },
     mealGroupIcon: { fontSize: 14 },
     mealGroupName: {
         flex: 1,
         fontSize: 12,
-        color: '#888',
+        color: 'var(--text-secondary)',
         letterSpacing: '0.04em',
     },
     mealGroupTotal: {
         fontSize: 13,
-        color: '#bbb',
+        color: 'var(--text)',
         fontWeight: 500,
     },
     entryRow: {
         display: 'flex',
         alignItems: 'center',
-        padding: '9px 14px',
-        borderBottom: '1px solid #1a1a22',
+        padding: '10px 16px',
+        borderBottom: '1px solid var(--border)',
         gap: 10,
     },
     entryTime: {
         fontSize: 11,
-        color: '#444',
-        width: 38,
+        color: 'var(--text-muted)',
+        width: 40,
         flexShrink: 0,
     },
     entryKcal: {
         flex: 1,
         fontSize: 14,
-        color: '#ccc',
+        color: 'var(--text-secondary)',
     },
     deleteBtn: {
         background: 'none',
         border: 'none',
-        color: '#333',
+        color: 'var(--text-muted)',
         fontSize: 18,
         lineHeight: 1,
         padding: '0 2px',
         flexShrink: 0,
+        transition: 'color 0.2s',
     },
     hint: {
         textAlign: 'center',
-        color: '#333',
+        color: 'var(--text-muted)',
         fontSize: 12,
         paddingTop: 4,
         letterSpacing: '0.04em',
